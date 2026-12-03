@@ -81,14 +81,24 @@ This project uses the standard Golang styleguide, and can be autoformatting by r
 
 ### Separate person indices
 
+The three person packages keep their own document models, index mappings and
+Sirius person-type filters. Their `db.go` adapters use `internal/persondb` to query
+Sirius and assemble deduplicated database records, then explicitly convert those
+records into domain-specific documents. The shared record is not an API schema.
+The adapter returns errors for malformed UIDs or address data and database
+scan failures rather than emitting an incomplete person. Channel sends respect
+context cancellation.
+
 Use `POST /poas-person` and `POST /poas-person/search` for POAS, and
 `POST /supervision-person` and `POST /supervision-person/search` for Supervision.
 Send records to the endpoint for their domain. Legacy `/persons` writes and
 deletes still affect only the shared index.
 
 To backfill the new indices from Sirius, run `index -all -poas-person` for
-`lpa_*` and `epa_*` records, and `index -all -supervision-person` for `actor_*`
-records. The `-person` flag still targets only the legacy index. Without an
+LPA persons, fee payers (`actor_feepayer`) and non-case contacts
+(`actor_non_case_contact`), and `index -all -supervision-person` for clients,
+contacts and deputies (`actor_client`, `actor_contact`, `actor_deputy`).
+The `-person` flag still targets only the legacy index. Without an
 index selection flag, the command still targets the legacy person and firm indices.
 
 ### Index changes and aliases

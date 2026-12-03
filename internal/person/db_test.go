@@ -54,7 +54,7 @@ func TestGetIDRange(t *testing.T) {
 		return
 	}
 
-	db := DB{conn: conn}
+	db := NewDB(conn)
 
 	min, max, err := db.QueryIDRange(ctx)
 	assert.Nil(err)
@@ -108,7 +108,7 @@ func TestQueryByID(t *testing.T) {
 	}
 
 	resultsCh := make(chan index.Indexable)
-	db := DB{conn: conn}
+	db := NewDB(conn)
 
 	go func() {
 		err = db.QueryByID(ctx, resultsCh, 1, 3)
@@ -254,7 +254,7 @@ func TestQueryFromDate(t *testing.T) {
 	}
 
 	resultsCh := make(chan index.Indexable)
-	db := DB{conn: conn}
+	db := NewDB(conn)
 
 	go func() {
 		err = db.QueryFromDate(ctx, resultsCh, time.Date(2021, time.January, 1, 23, 0, 0, 0, time.UTC))
@@ -332,18 +332,7 @@ func TestQueryFromDate(t *testing.T) {
 	assert.False(ok)
 }
 
-func TestGetAddressLinesHandlesEmptyValues(t *testing.T) {
-	address := getAddressLines([]interface{}{"123 Test Street", "Footown", nil})
-	assert.Equal(t, []string{"123 Test Street", "Footown"}, address)
-
-	// note that although we shouldn't get more than 3 address lines,
-	// this case checks that we cope correctly if we do for some reason
-	address = getAddressLines(map[string]interface{}{
-		"2":      "",
-		"3":      "Footown",
-		"1":      "123 Test Street",
-		"4":      nil,
-		"random": "nonsense",
-	})
-	assert.Equal(t, []string{"123 Test Street", "Footown"}, address)
+func i64(x int) *int64 {
+	y := int64(x)
+	return &y
 }

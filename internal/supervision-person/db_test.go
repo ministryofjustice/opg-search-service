@@ -53,7 +53,7 @@ func TestGetIDRange(t *testing.T) {
 		return
 	}
 
-	db := DB{conn: conn}
+	db := NewDB(conn)
 
 	min, max, err := db.QueryIDRange(ctx)
 	assert.Nil(err)
@@ -108,7 +108,7 @@ func TestQueryByID(t *testing.T) {
 	}
 
 	resultsCh := make(chan index.Indexable)
-	db := DB{conn: conn}
+	db := NewDB(conn)
 
 	go func() {
 		defer close(resultsCh)
@@ -251,7 +251,7 @@ func TestQueryFromDate(t *testing.T) {
 	}
 
 	resultsCh := make(chan index.Indexable)
-	db := DB{conn: conn}
+	db := NewDB(conn)
 
 	go func() {
 		defer close(resultsCh)
@@ -326,18 +326,22 @@ func TestQueryFromDate(t *testing.T) {
 	assert.False(ok)
 }
 
-func TestGetAddressLinesHandlesEmptyValues(t *testing.T) {
-	address := getAddressLines([]interface{}{"123 Test Street", "Footown", nil})
-	assert.Equal(t, []string{"123 Test Street", "Footown"}, address)
+func i64(x int) *int64 {
+	y := int64(x)
+	return &y
+}
 
-	// note that although we shouldn't get more than 3 address lines,
-	// this case checks that we cope correctly if we do for some reason
-	address = getAddressLines(map[string]interface{}{
-		"2":      "",
-		"3":      "Footown",
-		"1":      "123 Test Street",
-		"4":      nil,
-		"random": "nonsense",
-	})
-	assert.Equal(t, []string{"123 Test Street", "Footown"}, address)
+func TestPersonTypeFilters(t *testing.T) {
+	testdb.CheckPersonTypes(t, connectionString, func(conn *pgx.Conn) index.DB { return NewDB(conn) },
+		map[string]string{
+			"actor_client":  "Client",
+			"actor_contact": "Contact",
+			"actor_deputy":  "Deputy",
+		},
+		[]string{"lpa_attorney", "lpa_replacement_attorney", "lpa_trust_corporation",
+			"lpa_correspondent", "lpa_donor", "lpa_notified_person", "lpa_certificate_provider",
+			"actor_feepayer", "actor_fee_payer", "actor_non_case_contact",
+			"actor_notified_relative", "actor_notified_attorney", "actor_notified_donor",
+			"epa_donor", "actor_unknown", "unknown"},
+	)
 }
