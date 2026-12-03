@@ -357,7 +357,7 @@ func main() {
 	postRouter.Handle("/persons", index.NewHandler(l, esClient, personIndices, person.ParseIndexRequest))
 	postRouter.Handle("/persons/search", search.NewHandler(l, esClient, search.PrepareQueryForPerson))
 
-	// swagger:operation POST /poas-person post-poas-person
+	// swagger:operation POST /poas-persons post-poas-persons
 	// Index one or many POAS Persons
 	// ---
 	// consumes:
@@ -564,10 +564,10 @@ func main() {
 	//     description: Not found
 	//   '500':
 	//     description: Unexpected error occurred
-	postRouter.Handle("/poas-person", index.NewHandler(l, esClient, poasPersonIndices, poasperson.ParseIndexRequest))
-	postRouter.Handle("/poas-person/search", search.NewHandler(l, esClient, search.PrepareQueryForPOASPerson))
+	postRouter.Handle("/poas-persons", index.NewHandler(l, esClient, poasPersonIndices, poasperson.ParseIndexRequest))
+	postRouter.Handle("/poas-persons/search", search.NewHandler(l, esClient, search.PrepareQueryForPOASPerson))
 
-	// swagger:operation POST /supervision-person post-supervision-person
+	// swagger:operation POST /supervision-persons post-supervision-persons
 	// Index one or many Supervision Persons
 	// ---
 	// consumes:
@@ -773,8 +773,8 @@ func main() {
 	//     description: Not found
 	//   '500':
 	//     description: Unexpected error occurred
-	postRouter.Handle("/supervision-person", index.NewHandler(l, esClient, supervisionPersonIndices, supervisionperson.ParseIndexRequest))
-	postRouter.Handle("/supervision-person/search", search.NewHandler(l, esClient, search.PrepareQueryForSupervisionPerson))
+	postRouter.Handle("/supervision-persons", index.NewHandler(l, esClient, supervisionPersonIndices, supervisionperson.ParseIndexRequest))
+	postRouter.Handle("/supervision-persons/search", search.NewHandler(l, esClient, search.PrepareQueryForSupervisionPerson))
 
 	postRouter.Handle("/deputies/search", search.NewHandler(l, esClient, search.PrepareQueryForDeputy))
 

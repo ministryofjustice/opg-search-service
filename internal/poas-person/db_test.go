@@ -46,14 +46,14 @@ func TestGetIDRange(t *testing.T) {
 		INSERT INTO persons (id, uid, caserecnumber, email, dob, firstname, middlenames, surname, companyname, type, organisationname)
 		VALUES (1, '700656728331', 1010101, 'email@example.com', '2002-01-02', 'John', 'J', 'Johnson', '& co', 'lpa_donor', 'Orgz'),
 		(2, '700656728332', NULL, NULL, '1990-01-02', 'Jack', NULL, 'Jackson', NULL, 'lpa_donor', NULL),
-		(3, '700656728333', NULL, NULL, '1990-01-02', 'J', NULL, 'J', NULL, 'epa_donor', NULL),
+		(3, '700656728333', NULL, NULL, '1990-01-02', 'J', NULL, 'J', NULL, 'actor_feepayer', NULL),
 		(4, '700656728334', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'actor_client', NULL);
 	`)
 	if !assert.Nil(err) {
 		return
 	}
 
-	db := DB{conn: conn}
+	db := NewDB(conn)
 
 	min, max, err := db.QueryIDRange(ctx)
 	assert.Nil(err)
@@ -105,7 +105,7 @@ func TestQueryByID(t *testing.T) {
 	}
 
 	resultsCh := make(chan index.Indexable)
-	db := DB{conn: conn}
+	db := NewDB(conn)
 
 	go func() {
 		defer close(resultsCh)
@@ -226,7 +226,7 @@ func TestQueryFromDate(t *testing.T) {
 	}
 
 	resultsCh := make(chan index.Indexable)
-	db := DB{conn: conn}
+	db := NewDB(conn)
 
 	go func() {
 		defer close(resultsCh)
@@ -303,18 +303,26 @@ func TestQueryFromDate(t *testing.T) {
 	assert.False(ok)
 }
 
-func TestGetAddressLinesHandlesEmptyValues(t *testing.T) {
-	address := getAddressLines([]interface{}{"123 Test Street", "Footown", nil})
-	assert.Equal(t, []string{"123 Test Street", "Footown"}, address)
+func i64(x int) *int64 {
+	y := int64(x)
+	return &y
+}
 
-	// note that although we shouldn't get more than 3 address lines,
-	// this case checks that we cope correctly if we do for some reason
-	address = getAddressLines(map[string]interface{}{
-		"2":      "",
-		"3":      "Footown",
-		"1":      "123 Test Street",
-		"4":      nil,
-		"random": "nonsense",
-	})
-	assert.Equal(t, []string{"123 Test Street", "Footown"}, address)
+func TestPersonTypeFilters(t *testing.T) {
+	testdb.CheckPersonTypes(t, connectionString, func(conn *pgx.Conn) index.DB { return NewDB(conn) },
+		map[string]string{
+			"lpa_attorney":             "Attorney",
+			"lpa_replacement_attorney": "Replacement Attorney",
+			"lpa_trust_corporation":    "Trust Corporation",
+			"lpa_correspondent":        "Correspondent",
+			"lpa_donor":                "Donor",
+			"lpa_notified_person":      "Notified Person",
+			"lpa_certificate_provider": "Certificate Provider",
+			"actor_feepayer":           "Fee Payer",
+			"actor_non_case_contact":   "Non Case Contact",
+		},
+		[]string{"actor_client", "actor_contact", "actor_deputy", "actor_fee_payer",
+			"actor_notified_relative", "actor_notified_attorney", "actor_notified_donor",
+			"epa_donor", "lpa_unknown", "unknown"},
+	)
 }

@@ -267,7 +267,7 @@ paths:
                         type: object
                 "500":
                     description: Unexpected error occurred
-    /poas-person:
+    /poas-persons:
         post:
             consumes:
                 - application/json
@@ -474,7 +474,7 @@ paths:
                     description: Not found
                 "500":
                     description: Unexpected error occurred
-    /supervision-person:
+    /supervision-persons:
         post:
             consumes:
                 - application/json
