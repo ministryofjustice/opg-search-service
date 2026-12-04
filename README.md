@@ -14,6 +14,11 @@ Use docker compose commands to build/start/stop the service locally e.g. `docker
 
 By default the local URL is http://localhost:8000/services/search-service, where `/services/search-service` is configured by the `PATH_PREFIX` ENV variable.
 
+The Compose stack uses OpenSearch for indexing and search, and Ministack for
+Secrets Manager. `make up` waits for both dependencies to be healthy before
+starting the service. OpenSearch security and disk watermarks are disabled only
+in this local, single-node setup; its port is not published to the host.
+
 ### Tests
 
 Run `make unit-test` to execute the test suites and output code coverage for each
@@ -144,7 +149,7 @@ Another gotcha... Make sure annotations are written with 2 space tabs in order f
 
 | Variable                     | Default   | Description                                                                                                                     |
 |------------------------------|-----------|---------------------------------------------------------------------------------------------------------------------------------|
-| AWS_ELASTICSEARCH_ENDPOINT   |           | Used for overwriting the ElasticSearch endpoint locally e.g. http://search-service.eu-west-1.opensearch.localhost.ministack.cloud:4566 |
+| AWS_ELASTICSEARCH_ENDPOINT   |           | Used for overwriting the ElasticSearch endpoint locally e.g. http://opensearch:9200 |
 | AWS_REGION                   | eu-west-1 | Set the AWS region for all operations with the SDK                                                                              |
 | AWS_ACCESS_KEY_ID            |           | Used for authenticating with ministack e.g. set to "ministack"                                                                |
 | AWS_SECRET_ACCESS_KEY        |           | Used for authenticating with ministack e.g. set to "ministack"                                                                |

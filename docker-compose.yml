@@ -12,6 +12,8 @@ services:
     depends_on:
       ministack:
         condition: service_healthy
+      opensearch:
+        condition: service_healthy
     env_file:
       - docker-compose.env
 
@@ -19,11 +21,7 @@ services:
     image: ministackorg/ministack:1.5.39@sha256:30d91663112345e5ae32d4b142d84dc1c388d57bd82f2a07845e870ff97298c1
     environment:
       AWS_DEFAULT_REGION: eu-west-1
-      SERVICES: es, secretsmanager
-    networks:
-      default:
-        aliases:
-          - search-service.eu-west-1.opensearch.localhost.ministack.cloud
+      SERVICES: secretsmanager
     volumes:
       - "./scripts/ministack/init:/docker-entrypoint-initaws.d/ready.d"
     healthcheck:
@@ -33,6 +31,22 @@ services:
       retries: 30
       start_period: 30s
     restart: unless-stopped
+
+  opensearch:
+    image: opensearchproject/opensearch:3.6.0@sha256:57bd3c879ad27123a9a6cd75e2adba504189d3131d00a669f3baf9210bc4538c
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+      # Local Docker disks can exceed production watermarks even with tiny test indices.
+      cluster.routing.allocation.disk.threshold_enabled: "false"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
 
   go-lint:
     image: golangci/golangci-lint:v2.13.2@sha256:ba07dffad130794ae79ebaa0056809d18c0168f3f846480ffd3eb6c04578b83d

@@ -1,8 +1,5 @@
 #! /usr/bin/env bash
 
-# Create ES domain
-awslocal opensearch create-domain --domain-name search-service
-
 # Set secrets in Secrets Manager
 awslocal secretsmanager create-secret --name local/jwt-key \
    --description "JWT secret for Go services authentication" \
