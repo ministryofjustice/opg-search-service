@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -20,8 +19,12 @@ import (
 	"github.com/ministryofjustice/opg-search-service/internal/elasticsearch"
 	"github.com/ministryofjustice/opg-search-service/internal/firm"
 	"github.com/ministryofjustice/opg-search-service/internal/person"
+	poasperson "github.com/ministryofjustice/opg-search-service/internal/poas-person"
 	"github.com/ministryofjustice/opg-search-service/internal/search"
+	supervisionperson "github.com/ministryofjustice/opg-search-service/internal/supervision-person"
+	awsv2 "github.com/opensearch-project/opensearch-go/v5/signer/awsv2"
 	"github.com/sirupsen/logrus/hooks/test"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -84,13 +87,15 @@ func (suite *EndToEndTestSuite) SetupSuite() {
 	_ = os.Setenv("ENVIRONMENT", "local")
 	_ = os.Setenv("AWS_ACCESS_KEY_ID", "test")
 	_ = os.Setenv("AWS_SECRET_ACCESS_KEY", "test")
-	_ = os.Setenv("AWS_SECRETS_MANAGER_ENDPOINT", "http://localstack:4566")
+	_ = os.Setenv("AWS_SECRETS_MANAGER_ENDPOINT", "http://ministack:4566")
 
 	logger, _ := test.NewNullLogger()
-	httpClient := &http.Client{}
+	httpClient := &http.Client{Timeout: 2 * time.Second}
 	ctx := context.Background()
-	cfg, _ := awsConfig(ctx)
-	suite.esClient, _ = elasticsearch.NewClient(httpClient, logger, cfg)
+	cfg, err := awsConfig(ctx)
+	suite.Require().NoError(err)
+	suite.esClient, err = elasticsearch.NewClient(httpClient, logger, cfg)
+	suite.Require().NoError(err)
 
 	suite.authHeader = "Bearer " + makeToken()
 
@@ -152,75 +157,198 @@ func (suite *EndToEndTestSuite) SetupSuite() {
 		},
 	}
 
-	// wait for ES service to stand up
-	time.Sleep(time.Second * 10)
-
-	// start the app
-	go main()
+	suite.Require().EventuallyWithT(func(collect *assert.CollectT) {
+		_, err := suite.esClient.IndexExists(ctx, "search-service-readiness")
+		assert.NoError(collect, err)
+	}, 30*time.Second, 100*time.Millisecond)
 
 	// delete all indices
-	req, _ := http.NewRequest(http.MethodDelete, os.Getenv("AWS_ELASTICSEARCH_ENDPOINT")+"/_all", nil) //nolint:gosec // this test intentionally trusts the env var
+	req, err := http.NewRequest(http.MethodDelete, os.Getenv("AWS_ELASTICSEARCH_ENDPOINT")+"/_all", nil) //nolint:gosec // this test intentionally trusts the env var
+	suite.Require().NoError(err)
+	signer, err := awsv2.NewSignerWithService(*cfg, "es")
+	suite.Require().NoError(err)
+	suite.Require().NoError(signer.SignRequest(req))
 	resp, err := httpClient.Do(req) //nolint:gosec // req has been constructed with trusted data
-	if err != nil {
-		panic(err)
+	suite.Require().NoError(err)
+	suite.Require().NoError(resp.Body.Close())
+	suite.Require().Equal(http.StatusOK, resp.StatusCode)
+
+	configs := []cmd.IndexConfig{
+		cmd.NewIndexConfig(person.IndexConfig, person.AliasName, logger),
+		cmd.NewIndexConfig(firm.IndexConfig, firm.AliasName, logger),
+		cmd.NewIndexConfig(poasperson.IndexConfig, poasperson.AliasName, logger),
+		cmd.NewIndexConfig(supervisionperson.IndexConfig, supervisionperson.AliasName, logger),
 	}
-	suite.NotNil(resp)
-	suite.Nil(err)
-	suite.Equal(http.StatusOK, resp.StatusCode)
+	for _, config := range configs {
+		exists, err := suite.esClient.IndexExists(ctx, config.Name)
+		suite.Require().NoError(err)
+		suite.Require().False(exists, "%s should not exist before startup", config.Name)
+	}
 
-	personIndexConfig := cmd.NewIndexConfig(person.IndexConfig, person.AliasName, logger)
-	firmIndexConfig := cmd.NewIndexConfig(firm.IndexConfig, firm.AliasName, logger)
+	go main()
 
-	exists, err := suite.esClient.IndexExists(ctx, personIndexConfig.Name)
-	suite.False(exists, "Person index should not exist at this point")
-	suite.Nil(err)
-
-	existsFirmIndex, err := suite.esClient.IndexExists(ctx, firmIndexConfig.Name)
-	suite.False(existsFirmIndex, "Firm index should not exist at this point")
-	suite.Nil(err)
-
-	// wait up to 5 seconds for the app to start
-	retries := 5
-	for i := 1; i <= retries; i++ {
-		conn, err := net.DialTimeout("tcp", "localhost:8000", time.Second)
-		if err != nil {
-			time.Sleep(time.Second)
-			continue
+	suite.Require().EventuallyWithT(func(collect *assert.CollectT) {
+		resp, err := httpClient.Get("http://localhost:8000" + os.Getenv("PATH_PREFIX") + "/health-check") //nolint:gosec // this test intentionally trusts the env var
+		if !assert.NoError(collect, err) {
+			return
 		}
-
-		exists, err = suite.esClient.IndexExists(ctx, personIndexConfig.Name)
-		suite.True(exists, "Person index should exist at this point")
-		suite.Nil(err)
-
-		existsFirmIndex, err = suite.esClient.IndexExists(ctx, firmIndexConfig.Name)
-		suite.True(existsFirmIndex, "Firm index should exist at this point")
-		suite.Nil(err)
-
-		conn.Close() //nolint:errcheck,gosec // no need to check connection close error in tests
-		return
-	}
-
-	suite.Fail(fmt.Sprintf("Unable to start search service server after %d attempts", retries))
+		defer resp.Body.Close() //nolint:errcheck // no need to check error when closing body
+		assert.Equal(collect, http.StatusOK, resp.StatusCode)
+		for _, config := range configs {
+			exists, err := suite.esClient.IndexExists(ctx, config.Name)
+			assert.NoError(collect, err)
+			assert.True(collect, exists, "%s should exist after startup", config.Name)
+		}
+	}, 10*time.Second, 100*time.Millisecond)
 }
 
 func (suite *EndToEndTestSuite) TestHealthCheck() {
 	resp, err := http.Get("http://localhost:8000" + os.Getenv("PATH_PREFIX") + "/health-check") //nolint:gosec // this test intentionally trusts the env var
-	suite.Nil(err)
+	suite.Require().NoError(err)
+	defer resp.Body.Close() //nolint:errcheck // no need to check error when closing body
 	suite.Equal(http.StatusOK, resp.StatusCode)
 }
 
-func (suite *EndToEndTestSuite) TestIndexAndSearchPerson() {
-	resp, err := doRequest(suite.authHeader, "/persons", person.IndexRequest{Persons: suite.testPeople})
-	if err != nil {
-		suite.Fail("Error indexing person", err)
-	}
+func (suite *EndToEndTestSuite) indexDocuments(path string, request interface{}, count int) {
+	suite.T().Helper()
+	resp, err := doRequest(suite.authHeader, path, request)
+	suite.Require().NoError(err)
 	defer resp.Body.Close() //nolint:errcheck // no need to check error when closing body
+	body, err := io.ReadAll(resp.Body)
+	suite.Require().NoError(err)
+	suite.Require().Equal(http.StatusAccepted, resp.StatusCode, "%s", body)
+	suite.JSONEq(fmt.Sprintf(`{"successful":%d,"failed":0}`, count), string(body))
+}
 
-	suite.Equal(http.StatusAccepted, resp.StatusCode)
+func (suite *EndToEndTestSuite) expectSearch(path, term string, expected search.Response) {
+	suite.T().Helper()
+	expectedJSON, err := json.Marshal(expected)
+	suite.Require().NoError(err)
+	suite.EventuallyWithT(func(collect *assert.CollectT) {
+		resp, err := doRequest(suite.authHeader, path, map[string]string{"term": term})
+		if !assert.NoError(collect, err) {
+			return
+		}
+		defer resp.Body.Close() //nolint:errcheck // no need to check error when closing body
+		body, err := io.ReadAll(resp.Body)
+		if assert.NoError(collect, err) && assert.Equal(collect, http.StatusOK, resp.StatusCode, "%s", body) {
+			assert.JSONEq(collect, string(expectedJSON), string(body))
+		}
+	}, 5*time.Second, 100*time.Millisecond)
+}
 
-	data, _ := io.ReadAll(resp.Body)
+func (suite *EndToEndTestSuite) personSearchResponse(document interface{}, alias, personType string) search.Response {
+	suite.T().Helper()
+	data, err := json.Marshal(document)
+	suite.Require().NoError(err)
+	hit, err := toJSONWithIndex(data, alias)
+	suite.Require().NoError(err)
+	return search.Response{
+		Results:      []json.RawMessage{hit},
+		Aggregations: map[string]map[string]int{"personType": {personType: 1}},
+		Total:        search.ResponseTotal{Count: 1, Exact: true},
+	}
+}
 
-	suite.Equal(`{"successful":2,"failed":0}`, string(data))
+func (suite *EndToEndTestSuite) TestIndexAndSearchPOASPerson() {
+	people := []poasperson.Person{
+		{
+			ID: i64(123), UID: "7000-0000-0123", Normalizeduid: 700000000123,
+			Firstname: "Alice", Surname: "POASSearchTest", Persontype: "Donor",
+			Dob: "01/02/1990", Email: "alice@example.com", CaseRecNumber: "POAS123",
+			Addresses:    []poasperson.PersonAddress{{Addresslines: []string{"123 Donor Road"}, Postcode: "NG1 2CD"}},
+			Phonenumbers: []poasperson.PersonPhonenumber{{Phonenumber: "07123456789"}},
+			Cases: []poasperson.PersonCase{{
+				UID: "7000-0000-0456", Normalizeduid: 700000000456,
+				Caserecnumber: "POAS456", OnlineLpaId: "ABCDEFGH", Batchid: "POASBatch",
+				Casetype: "lpa", Casesubtype: "hw",
+			}},
+		},
+		{ID: i64(124), Surname: "AnotherDonor", Persontype: "Attorney", Dob: "20/03/1987"},
+	}
+	suite.indexDocuments("/poas-persons", poasperson.IndexRequest{Persons: people}, 2)
+	// Matching IDs and surnames in another index must not overwrite or leak into POAS results.
+	deputy := supervisionperson.Person{ID: i64(123), Surname: people[0].Surname, Persontype: "Deputy"}
+	suite.indexDocuments("/supervision-persons", supervisionperson.IndexRequest{Persons: []supervisionperson.Person{deputy}}, 1)
+	suite.expectSearch("/supervision-persons/search", deputy.Surname,
+		suite.personSearchResponse(deputy, supervisionperson.AliasName, deputy.Persontype))
+
+	for _, tc := range []struct {
+		name string
+		term string
+		want int
+	}{
+		{"surname", people[0].Surname, 0},
+		{"dob", people[1].Dob, 1},
+		{"postcode", "NG1 2CD", 0},
+		{"email", people[0].Email, 0},
+		{"UID", people[0].UID, 0},
+		{"normalized UID", "700000000123", 0},
+		{"person case reference", people[0].CaseRecNumber, 0},
+		{"address", "Donor Road", 0},
+		{"phone", "07123456789", 0},
+		{"case UID", "7000-0000-0456", 0},
+		{"case reference", "POAS456", 0},
+		{"a-ref", "ABCDEFGH", 0},
+		{"batch ID", "POASBatch", 0},
+	} {
+		suite.Run(tc.name, func() {
+			p := people[tc.want]
+			suite.expectSearch("/poas-persons/search", tc.term, suite.personSearchResponse(p, poasperson.AliasName, p.Persontype))
+		})
+	}
+}
+
+func (suite *EndToEndTestSuite) TestIndexAndSearchSupervisionPerson() {
+	people := []supervisionperson.Person{
+		{
+			ID: i64(125), UID: "7000-0000-0125", Normalizeduid: 700000000125,
+			Firstname: "Bob", Surname: "SupervisionSearchTest", Persontype: "Deputy",
+			DeputyNumber: i64(54321), DeputyType: "professional", Dob: "02/03/1991",
+			Email: "bob@example.com", CaseRecNumber: "SUP125",
+			Addresses:    []supervisionperson.PersonAddress{{Addresslines: []string{"125 Deputy Road"}, Postcode: "SW1A 1AA"}},
+			Phonenumbers: []supervisionperson.PersonPhonenumber{{Phonenumber: "07987654321"}},
+			Cases: []supervisionperson.PersonCase{{
+				UID: "7000-0000-0789", Normalizeduid: 700000000789,
+				Caserecnumber: "SUP789", Casetype: "order", Casesubtype: "pfa",
+			}},
+		},
+		{ID: i64(126), Surname: "AnotherClient", Persontype: "Client", Dob: "21/04/1988"},
+	}
+	suite.indexDocuments("/supervision-persons", supervisionperson.IndexRequest{Persons: people}, 2)
+	donor := poasperson.Person{ID: i64(125), Surname: people[0].Surname, Persontype: "Donor"}
+	suite.indexDocuments("/poas-persons", poasperson.IndexRequest{Persons: []poasperson.Person{donor}}, 1)
+	suite.expectSearch("/poas-persons/search", donor.Surname,
+		suite.personSearchResponse(donor, poasperson.AliasName, donor.Persontype))
+
+	for _, tc := range []struct {
+		name string
+		term string
+		want int
+	}{
+		{"surname", people[0].Surname, 0},
+		{"dob", people[1].Dob, 1},
+		{"postcode", "SW1A 1AA", 0},
+		{"email", people[0].Email, 0},
+		{"UID", people[0].UID, 0},
+		{"normalized UID", "700000000125", 0},
+		{"person case reference", people[0].CaseRecNumber, 0},
+		{"address", "Deputy Road", 0},
+		{"phone", "07987654321", 0},
+		{"case UID", "7000-0000-0789", 0},
+		{"case reference", "SUP789", 0},
+		{"deputy number", strconv.FormatInt(*people[0].DeputyNumber, 10), 0},
+		{"deputy type", people[0].DeputyType, 0},
+	} {
+		suite.Run(tc.name, func() {
+			p := people[tc.want]
+			suite.expectSearch("/supervision-persons/search", tc.term, suite.personSearchResponse(p, supervisionperson.AliasName, p.Persontype))
+		})
+	}
+}
+
+func (suite *EndToEndTestSuite) TestIndexAndSearchPerson() {
+	suite.indexDocuments("/persons", person.IndexRequest{Persons: suite.testPeople}, 2)
 
 	testCases := []struct {
 		scenario         string
@@ -331,45 +459,13 @@ func (suite *EndToEndTestSuite) TestIndexAndSearchPerson() {
 
 	for _, tc := range testCases {
 		suite.Run(tc.scenario, func() {
-			var respBody []byte
-
-			expectedResponse, _ := json.Marshal(tc.expectedResponse())
-
-			// wait up to 2s for the indexed record to become searchable
-			for i := 0; i < 20; i++ {
-				resp, err := doRequest(suite.authHeader, "/persons/search", map[string]string{"term": tc.term})
-				if err != nil {
-					suite.Fail("Error searching for a person", err)
-				}
-
-				suite.Equal(http.StatusOK, resp.StatusCode)
-
-				respBody, _ = io.ReadAll(resp.Body)
-
-				if bytes.Equal(expectedResponse, respBody) {
-					break
-				}
-
-				time.Sleep(time.Millisecond * 100)
-			}
-
-			suite.Equal(string(expectedResponse), string(respBody))
+			suite.expectSearch("/persons/search", tc.term, tc.expectedResponse())
 		})
 	}
 }
 
 func (suite *EndToEndTestSuite) TestIndexAndSearchFirm() {
-	resp, err := doRequest(suite.authHeader, "/firms", firm.IndexRequest{Firms: suite.testFirms})
-	if err != nil {
-		suite.Fail("Error indexing firm", err)
-	}
-	defer resp.Body.Close() //nolint:errcheck // no need to check error when closing body
-
-	suite.Equal(http.StatusAccepted, resp.StatusCode)
-
-	data, _ := io.ReadAll(resp.Body)
-
-	suite.Equal(`{"successful":2,"failed":0}`, string(data))
+	suite.indexDocuments("/firms", firm.IndexRequest{Firms: suite.testFirms}, 2)
 
 	testCases := []struct {
 		scenario         string
@@ -400,29 +496,7 @@ func (suite *EndToEndTestSuite) TestIndexAndSearchFirm() {
 
 	for _, tc := range testCases {
 		suite.Run(tc.scenario, func() {
-			var respBody []byte
-
-			expectedResponse, _ := json.Marshal(tc.expectedResponse())
-
-			// wait up to 2s for the indexed record to become searchable
-			for i := 0; i < 20; i++ {
-				resp, err := doRequest(suite.authHeader, "/firms/search", map[string]string{"term": tc.term})
-				if err != nil {
-					suite.Fail("Error searching for a firm", err)
-				}
-
-				suite.Equal(http.StatusOK, resp.StatusCode)
-
-				respBody, _ = io.ReadAll(resp.Body)
-
-				if bytes.Equal(expectedResponse, respBody) {
-					break
-				}
-
-				time.Sleep(time.Millisecond * 100)
-			}
-
-			suite.Equal(string(expectedResponse), string(respBody))
+			suite.expectSearch("/firms/search", tc.term, tc.expectedResponse())
 		})
 	}
 }

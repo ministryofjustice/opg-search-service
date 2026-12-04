@@ -14,11 +14,24 @@ Use docker compose commands to build/start/stop the service locally e.g. `docker
 
 By default the local URL is http://localhost:8000/services/search-service, where `/services/search-service` is configured by the `PATH_PREFIX` ENV variable.
 
+Ministack provides Secrets Manager and provisions the `search-service` OpenSearch
+domain with `OPENSEARCH_DATAPLANE=1`. It needs Docker socket access to manage the
+domain's engine container, which joins the Compose network. Startup waits for
+initialization scripts and the domain's cluster health before starting the service.
+The search endpoint uses Ministack's engine-container DNS name for the default
+account (`000000000000`) and region (`eu-west-1`); port 4566 serves domain management,
+not index/search requests. Ministack removes its engine container on shutdown.
+
 ### Tests
 
 Run `make unit-test` to execute the test suites and output code coverage for each
 package. Most of the tests aren't dependent on external services, these can be
 run using `go test -short ./...`.
+
+Database fixtures are isolated across test packages: person tests use
+connection-local temporary tables, while firm and indexing-command tests create
+per-test databases and remove them during cleanup. The test PostgreSQL user needs
+permission to create databases; the configured Docker PostgreSQL user has it.
 
 Run `make go-lint` to execute linting checks, including [Golang Security Checker](https://github.com/securego/gosec)
 
@@ -79,6 +92,30 @@ This project uses the standard Golang styleguide, and can be autoformatting by r
 
 ## Changing the index definition
 
+### Separate person indices
+
+The three person packages keep their own document models, index mappings and
+Sirius person-type filters. Their `db.go` adapters use `internal/persondb` to query
+Sirius and assemble deduplicated database records, then explicitly convert those
+records into domain-specific documents. The shared record is not an API schema.
+The adapter returns errors for malformed UIDs or address data and database
+scan failures rather than emitting an incomplete person. Channel sends respect
+context cancellation.
+
+Use `POST /poas-person` and `POST /poas-person/search` for POAS, and
+`POST /supervision-person` and `POST /supervision-person/search` for Supervision.
+Send records to the endpoint for their domain. Legacy `/persons` writes and
+deletes still affect only the shared index.
+
+To backfill the new indices from Sirius, run `index -all -poas-person` for
+LPA persons, fee payers (`actor_feepayer`) and non-case contacts
+(`actor_non_case_contact`), and `index -all -supervision-person` for clients,
+contacts and deputies (`actor_client`, `actor_contact`, `actor_deputy`).
+The `-person` flag still targets only the legacy index. Without an
+index selection flag, the command still targets the legacy person and firm indices.
+
+### Index changes and aliases
+
 The index config is defined in <person/person.go>. When the definition is
 changed:
 - the service will create a new index
@@ -115,11 +152,11 @@ Another gotcha... Make sure annotations are written with 2 space tabs in order f
 
 | Variable                     | Default   | Description                                                                                                                     |
 |------------------------------|-----------|---------------------------------------------------------------------------------------------------------------------------------|
-| AWS_ELASTICSEARCH_ENDPOINT   |           | Used for overwriting the ElasticSearch endpoint locally e.g. http://search-service.eu-west-1.opensearch.localhost.localstack.cloud:4566 |
+| AWS_ELASTICSEARCH_ENDPOINT   |           | Used for overwriting the ElasticSearch endpoint locally; see docker-compose.env for the Ministack-managed domain endpoint |
 | AWS_REGION                   | eu-west-1 | Set the AWS region for all operations with the SDK                                                                              |
-| AWS_ACCESS_KEY_ID            |           | Used for authenticating with localstack e.g. set to "localstack"                                                                |
-| AWS_SECRET_ACCESS_KEY        |           | Used for authenticating with localstack e.g. set to "localstack"                                                                |
-| AWS_SECRETS_MANAGER_ENDPOINT |           | Used for accessing the Secrets Manager endpoint locally e.g. http://localstack:4566                                             |
+| AWS_ACCESS_KEY_ID            |           | Used for authenticating with ministack e.g. set to "ministack"                                                                |
+| AWS_SECRET_ACCESS_KEY        |           | Used for authenticating with ministack e.g. set to "ministack"                                                                |
+| AWS_SECRETS_MANAGER_ENDPOINT |           | Used for accessing the Secrets Manager endpoint locally e.g. http://ministack:4566                                             |
 | ENVIRONMENT                  |           | Used when creating a new secrets cache object locally                                                                           |
 | PATH_PREFIX                  |           | Path prefix where all requested will be routed                                                                                  |
 

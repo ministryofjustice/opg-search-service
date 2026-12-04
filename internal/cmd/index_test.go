@@ -1,14 +1,12 @@
 package cmd
 
 import (
-	"context"
-	"os"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/ministryofjustice/opg-search-service/internal/elasticsearch"
+	"github.com/ministryofjustice/opg-search-service/internal/testdb"
 	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 )
@@ -20,7 +18,6 @@ func TestIndexPerson(t *testing.T) {
 	}
 
 	assert := assert.New(t)
-	ctx := context.Background()
 
 	mockClient := &elasticsearch.MockESClient{}
 
@@ -41,28 +38,18 @@ func TestIndexPerson(t *testing.T) {
 		},
 	})
 
-	_ = os.Setenv("SEARCH_SERVICE_DB_PASS", "searchservice")
-	_ = os.Setenv("SEARCH_SERVICE_DB_USER", "searchservice")
-	_ = os.Setenv("SEARCH_SERVICE_DB_HOST", "postgres")
-	_ = os.Setenv("SEARCH_SERVICE_DB_PORT", "5432")
-	_ = os.Setenv("SEARCH_SERVICE_DB_DATABASE", "searchservice")
+	t.Setenv("SEARCH_SERVICE_DB_PASS", "searchservice")
+	t.Setenv("SEARCH_SERVICE_DB_USER", "searchservice")
+	t.Setenv("SEARCH_SERVICE_DB_HOST", "postgres")
+	t.Setenv("SEARCH_SERVICE_DB_PORT", "5432")
+	t.Setenv("SEARCH_SERVICE_DB_DATABASE", "searchservice")
 
 	connString, _ := command.dbConnectionString()
 
-	conn, err := pgx.Connect(ctx, connString)
-	if !assert.Nil(err) {
-		return
-	}
-	defer conn.Close(ctx) //nolint:errcheck // no need to check DB close error in tests
+	conn := testdb.NewDatabase(t, connString)
+	t.Setenv("SEARCH_SERVICE_DB_DATABASE", conn.Config().Database)
 
-	schemaSql, _ := os.ReadFile("../testdata/schema.sql")
-
-	_, err = conn.Exec(ctx, string(schemaSql))
-	if !assert.Nil(err) {
-		return
-	}
-
-	err = command.Run([]string{"--person"})
+	err := command.Run([]string{"--person"})
 	assert.Nil(err)
 	assert.Equal("indexing done successful=0 failed=0", hook.LastEntry().Message)
 }
@@ -74,7 +61,6 @@ func TestIndexFirm(t *testing.T) {
 	}
 
 	assert := assert.New(t)
-	ctx := context.Background()
 
 	l, hook := test.NewNullLogger()
 	command := NewIndex(l, &elasticsearch.MockESClient{}, nil, []IndexConfig{
@@ -85,28 +71,18 @@ func TestIndexFirm(t *testing.T) {
 		},
 	})
 
-	_ = os.Setenv("SEARCH_SERVICE_DB_PASS", "searchservice")
-	_ = os.Setenv("SEARCH_SERVICE_DB_USER", "searchservice")
-	_ = os.Setenv("SEARCH_SERVICE_DB_HOST", "postgres")
-	_ = os.Setenv("SEARCH_SERVICE_DB_PORT", "5432")
-	_ = os.Setenv("SEARCH_SERVICE_DB_DATABASE", "searchservice")
+	t.Setenv("SEARCH_SERVICE_DB_PASS", "searchservice")
+	t.Setenv("SEARCH_SERVICE_DB_USER", "searchservice")
+	t.Setenv("SEARCH_SERVICE_DB_HOST", "postgres")
+	t.Setenv("SEARCH_SERVICE_DB_PORT", "5432")
+	t.Setenv("SEARCH_SERVICE_DB_DATABASE", "searchservice")
 
 	connString, _ := command.dbConnectionString()
 
-	conn, err := pgx.Connect(ctx, connString)
-	if !assert.Nil(err) {
-		return
-	}
-	defer conn.Close(ctx) //nolint:errcheck // no need to check DB close error in tests
+	conn := testdb.NewDatabase(t, connString)
+	t.Setenv("SEARCH_SERVICE_DB_DATABASE", conn.Config().Database)
 
-	schemaSql, _ := os.ReadFile("../testdata/schema.sql")
-
-	_, err = conn.Exec(ctx, string(schemaSql))
-	if !assert.Nil(err) {
-		return
-	}
-
-	err = command.Run([]string{"--firm"})
+	err := command.Run([]string{"--firm"})
 	assert.Nil(err)
 	assert.Equal("indexing done successful=0 failed=0", hook.LastEntry().Message)
 }

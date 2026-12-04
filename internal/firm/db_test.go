@@ -2,12 +2,11 @@ package firm
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/ministryofjustice/opg-search-service/internal/index"
+	"github.com/ministryofjustice/opg-search-service/internal/testdb"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -31,20 +30,9 @@ func TestGetIDRange(t *testing.T) {
 	assert := assert.New(t)
 	ctx := context.Background()
 
-	conn, err := pgx.Connect(ctx, connectionString)
-	if !assert.Nil(err) {
-		return
-	}
-	defer conn.Close(ctx) //nolint:errcheck // no need to check DB close error in tests
+	conn := testdb.NewDatabase(t, connectionString)
 
-	schemaSql, _ := os.ReadFile("../testdata/schema.sql")
-
-	_, err = conn.Exec(ctx, string(schemaSql))
-	if !assert.Nil(err) {
-		return
-	}
-
-	_, err = conn.Exec(ctx, `
+	_, err := conn.Exec(ctx, `
 		INSERT INTO supervision.firm (id, firmname, addressline1, town, county, postcode, phonenumber, email, firmnumber)
 		VALUES (1, 'firm co', '123 Fake street', 'Faketon', 'Fakeshire', 'F1 1FF', '0111111111', 'email@example.com', '1234'),
 		(2, 'firm co', '123 Fake street', 'Faketon', 'Fakeshire', 'F1 1FF', '0111111111', 'email@example.com', '1234'),
@@ -71,20 +59,9 @@ func TestQueryByID(t *testing.T) {
 	assert := assert.New(t)
 	ctx := context.Background()
 
-	conn, err := pgx.Connect(ctx, connectionString)
-	if !assert.Nil(err) {
-		return
-	}
-	defer conn.Close(ctx) //nolint:errcheck // no need to check DB close error in tests
+	conn := testdb.NewDatabase(t, connectionString)
 
-	schemaSql, _ := os.ReadFile("../testdata/schema.sql")
-
-	_, err = conn.Exec(ctx, string(schemaSql))
-	if !assert.Nil(err) {
-		return
-	}
-
-	_, err = conn.Exec(ctx, `
+	_, err := conn.Exec(ctx, `
 		INSERT INTO supervision.firm (id, firmname, addressline1, town, county, postcode, phonenumber, email, firmnumber)
 		VALUES (1, 'firm co', '123 Fake street', 'Faketon', 'Fakeshire', 'F1 1FF', '0111111111', 'email@example.com', 1234),
 		(2, 'firm co', '123 Fake street', 'Faketon', 'Fakeshire', 'F1 1FF', '0111111111', 'email@example.com', 1234),
