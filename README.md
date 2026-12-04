@@ -81,30 +81,20 @@ This project uses the standard Golang styleguide, and can be autoformatting by r
 
 ### Separate person indices
 
-The three person packages keep their own document models, index mappings and
-Sirius person-type filters. Their `db.go` adapters use `internal/persondb` to query
-Sirius and assemble deduplicated database records, then explicitly convert those
-records into domain-specific documents. The shared record is not an API schema.
-The adapter returns errors for malformed UIDs or address data and database
-scan failures rather than emitting an incomplete person. Channel sends respect
-context cancellation.
+The three person packages keep their own document models, index mappings and Sirius person-type filters. Their `db.go` 
+adapters use `internal/persondb` to query Sirius and assemble deduplicated database records, then explicitly convert those
+records into domain-specific documents.
 
-Use `POST /poas-person` and `POST /poas-person/search` for POAS, and
-`POST /supervision-person` and `POST /supervision-person/search` for Supervision.
-Send records to the endpoint for their domain. Legacy `/persons` writes and
-deletes still affect only the shared index.
-
-To backfill the new indices from Sirius, run `index -all -poas-person` for
-LPA persons, fee payers (`actor_feepayer`) and non-case contacts
-(`actor_non_case_contact`), and `index -all -supervision-person` for clients,
-contacts and deputies (`actor_client`, `actor_contact`, `actor_deputy`).
-The `-person` flag still targets only the legacy index. Without an
-index selection flag, the command still targets the legacy person and firm indices.
+To backfill the new indices from Sirius, run `index -all -poas-person` for POAS person types, and
+`index -all -supervision-person` for Supervision types. These commands also backfill the legacy person and firm indices:
+`-all` selects all records and always includes those two production indices, even when other index flags are supplied.
+Without an index selection flag, the command also targets legacy person and firm, but retains the default ID range
+unless `-all` is supplied. POAS and Supervision indices are only selected by their explicit flags.
+The `-person` flag alone still targets only the legacy person index.
 
 ### Index changes and aliases
 
-The index config is defined in <person/person.go>. When the definition is
-changed:
+When an index definition is changed:
 - the service will create a new index
 - normal indexing operations will then act on _both_ indices
 - `index` command operation will act on the new index only

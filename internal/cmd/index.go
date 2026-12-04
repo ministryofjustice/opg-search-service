@@ -78,7 +78,7 @@ func (c *IndexCommand) Info() (name, description string) {
 func (c *IndexCommand) Run(args []string) error {
 	flagset := flag.NewFlagSet("index", flag.ExitOnError)
 
-	all := flagset.Bool("all", false, "index all records for chosen indices")
+	allRecords := flagset.Bool("all", false, "index all records, including the firm and legacy person indices")
 	firmOnly := flagset.Bool("firm", false, "index records to the firm index")
 	personOnly := flagset.Bool("person", false, "index records to the person index")
 	poasPersonOnly := flagset.Bool(poasperson.AliasName, false, "index records to the POAS person index")
@@ -110,14 +110,14 @@ func (c *IndexCommand) Run(args []string) error {
 	}
 
 	indexers := map[string]*index.Indexer{}
-	noneSet := !*firmOnly && !*personOnly && !*poasPersonOnly && !*supervisionPersonOnly
+	all := *allRecords || (!*firmOnly && !*personOnly && !*poasPersonOnly && !*supervisionPersonOnly)
 	for _, target := range []struct {
 		alias    string
 		selected bool
 		db       index.DB
 	}{
-		{firm.AliasName, *firmOnly || noneSet, firm.NewDB(conn)},
-		{person.AliasName, *personOnly || noneSet, person.NewDB(conn)},
+		{firm.AliasName, *firmOnly || all, firm.NewDB(conn)},
+		{person.AliasName, *personOnly || all, person.NewDB(conn)},
 		{poasperson.AliasName, *poasPersonOnly, poasperson.NewDB(conn)},
 		{supervisionperson.AliasName, *supervisionPersonOnly, supervisionperson.NewDB(conn)},
 	} {
@@ -144,7 +144,7 @@ func (c *IndexCommand) Run(args []string) error {
 		if !fromTime.IsZero() {
 			c.logger.Printf("indexing %s by date from=%v batchSize=%d", indexerName, fromTime, *batchSize)
 			result, err = indexer.FromDate(ctx, fromTime, *batchSize)
-		} else if *all {
+		} else if *allRecords {
 			c.logger.Printf("indexing %s all records batchSize=%d", indexerName, *batchSize)
 			result, err = indexer.All(ctx, *batchSize)
 		} else {
