@@ -7,7 +7,7 @@ def make_jwt():
     USER = "system.admin@opgtest.com"
 
     # this has to tally with the local/jwt-key secret set in
-    # scripts/localstack/init/localstack_init.sh
+    # scripts/ministack/init/ministack_init.sh
     SECRET = "MyTestSecret"
 
     jwt_payload = {

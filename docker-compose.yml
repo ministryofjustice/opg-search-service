@@ -10,28 +10,29 @@ services:
     user: app
     read_only: true
     depends_on:
-      localstack:
+      ministack:
         condition: service_healthy
     env_file:
       - docker-compose.env
 
-  localstack:
-    image: localstack/localstack:4.14.0@sha256:3ebc37595918b8accb852f8048fef2aff047d465167edd655528065b07bc364a
+  ministack:
+    image: ministackorg/ministack:1.5.39@sha256:30d91663112345e5ae32d4b142d84dc1c388d57bd82f2a07845e870ff97298c1
     environment:
       AWS_DEFAULT_REGION: eu-west-1
       SERVICES: es, secretsmanager
     networks:
       default:
         aliases:
-          - search-service.eu-west-1.opensearch.localhost.localstack.cloud
+          - search-service.eu-west-1.opensearch.localhost.ministack.cloud
     volumes:
-      - "./scripts/localstack/init:/etc/localstack/init/ready.d"
-      - "./scripts/localstack/wait:/scripts/wait"
+      - "./scripts/ministack/init:/docker-entrypoint-initaws.d/ready.d"
     healthcheck:
-      test: bash /scripts/wait/healthcheck.sh
-      interval: 30s
-      timeout: 5s
-      retries: 8
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4566/_ministack/health')"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
 
   go-lint:
     image: golangci/golangci-lint:v2.13.2@sha256:ba07dffad130794ae79ebaa0056809d18c0168f3f846480ffd3eb6c04578b83d
