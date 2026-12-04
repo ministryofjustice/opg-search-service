@@ -20,8 +20,8 @@ build:
 	docker compose build search-service
 
 unit-test: setup-directories
-	docker compose up -d --wait postgres ministack opensearch
-	@trap 'docker compose down postgres ministack opensearch' EXIT; \
+	docker compose up -d --wait postgres ministack
+	@trap 'docker compose down postgres ministack' EXIT; \
 		docker compose run --rm test-runner
 
 swagger-generate: # Generate API swagger docs from inline code annotations using Go Swagger (https://goswagger.io/)
