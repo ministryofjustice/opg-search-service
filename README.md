@@ -20,6 +20,11 @@ Run `make unit-test` to execute the test suites and output code coverage for eac
 package. Most of the tests aren't dependent on external services, these can be
 run using `go test -short ./...`.
 
+Database fixtures are isolated across test packages: person tests use
+connection-local temporary tables, while firm and indexing-command tests create
+per-test databases and remove them during cleanup. The test PostgreSQL user needs
+permission to create databases; the configured Docker PostgreSQL user has it.
+
 Run `make go-lint` to execute linting checks, including [Golang Security Checker](https://github.com/securego/gosec)
 
 #### End-to-end tests

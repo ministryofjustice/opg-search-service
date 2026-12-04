@@ -2,12 +2,12 @@ package person
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/ministryofjustice/opg-search-service/internal/index"
+	"github.com/ministryofjustice/opg-search-service/internal/testdb"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -37,9 +37,7 @@ func TestGetIDRange(t *testing.T) {
 	}
 	defer conn.Close(ctx) //nolint:errcheck // no need to check DB close error in tests
 
-	schemaSql, _ := os.ReadFile("../testdata/schema.sql")
-
-	_, err = conn.Exec(ctx, string(schemaSql))
+	err = testdb.CreatePersonTables(ctx, conn)
 	if !assert.Nil(err) {
 		return
 	}
@@ -77,9 +75,7 @@ func TestQueryByID(t *testing.T) {
 	}
 	defer conn.Close(ctx) //nolint:errcheck // no need to check DB close error in tests
 
-	schemaSql, _ := os.ReadFile("../testdata/schema.sql")
-
-	_, err = conn.Exec(ctx, string(schemaSql))
+	err = testdb.CreatePersonTables(ctx, conn)
 	if !assert.Nil(err) {
 		return
 	}
@@ -224,9 +220,7 @@ func TestQueryFromDate(t *testing.T) {
 	}
 	defer conn.Close(ctx) //nolint:errcheck // no need to check DB close error in tests
 
-	schemaSql, _ := os.ReadFile("../testdata/schema.sql")
-
-	_, err = conn.Exec(ctx, string(schemaSql))
+	err = testdb.CreatePersonTables(ctx, conn)
 	if !assert.Nil(err) {
 		return
 	}
