@@ -8,8 +8,10 @@ import (
 
 type DB = persondb.DB
 
+const filter = `p.type IN ('actor_client', 'actor_contact', 'actor_deputy')`
+
 func NewDB(conn *pgx.Conn) *DB {
-	return persondb.New(conn, `p.type IN ('actor_client', 'actor_contact', 'actor_deputy')`, fromRecord)
+	return persondb.New(conn, filter, fromRecord)
 }
 
 func fromRecord(r persondb.Record) index.Indexable {

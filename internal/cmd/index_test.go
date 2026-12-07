@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -12,6 +13,47 @@ import (
 )
 
 func TestIndexPerson(t *testing.T) {
+	testIndexPerson(t, "person")
+}
+
+func TestIndexPoasPerson(t *testing.T) {
+	testIndexPerson(t, "poas-person")
+}
+
+func TestIndexSupervisionPerson(t *testing.T) {
+	testIndexPerson(t, "supervision-person")
+}
+
+func testIndexPerson(t *testing.T, alias string) {
+	t.Helper()
+	testIndexSelection(t, []string{"--" + alias}, []string{alias}, "by id from=0 to=100 batchSize=10000")
+}
+
+func TestIndexSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		aliases []string
+		mode    string
+	}{
+		{"default", nil, []string{"firm", "person"}, "by id from=0 to=100 batchSize=10000"},
+		{"all", []string{"--all"}, []string{"firm", "person"}, "all records batchSize=10000"},
+		{"firm", []string{"--firm"}, []string{"firm"}, "by id from=0 to=100 batchSize=10000"},
+		{"all with person", []string{"--all", "--person"}, []string{"firm", "person"}, "all records batchSize=10000"},
+		{"all with firm", []string{"--all", "--firm"}, []string{"firm", "person"}, "all records batchSize=10000"},
+		{"all with poas", []string{"--all", "--poas-person"}, []string{"firm", "person", "poas-person"}, "all records batchSize=10000"},
+		{"all with supervision", []string{"--all", "--supervision-person"}, []string{"firm", "person", "supervision-person"}, "all records batchSize=10000"},
+		{"split persons only", []string{"--poas-person", "--supervision-person"}, []string{"poas-person", "supervision-person"}, "by id from=0 to=100 batchSize=10000"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testIndexSelection(t, tc.args, tc.aliases, tc.mode)
+		})
+	}
+}
+
+func testIndexSelection(t *testing.T, args, aliases []string, mode string) {
+	t.Helper()
+
 	if testing.Short() {
 		t.Skip("skipping indexing test")
 		return
@@ -30,13 +72,11 @@ func TestIndexPerson(t *testing.T) {
 		}, nil)
 
 	l, hook := test.NewNullLogger()
-	command := NewIndex(l, mockClient, nil, []IndexConfig{
-		{
-			Name:   "person_1",
-			Alias:  "person",
-			Config: indexConfig,
-		},
-	})
+	var configs []IndexConfig
+	for _, alias := range []string{"firm", "person", "poas-person", "supervision-person"} {
+		configs = append(configs, IndexConfig{Name: alias + "_1", Alias: alias, Config: indexConfig})
+	}
+	command := NewIndex(l, mockClient, nil, configs)
 
 	t.Setenv("SEARCH_SERVICE_DB_PASS", "searchservice")
 	t.Setenv("SEARCH_SERVICE_DB_USER", "searchservice")
@@ -49,8 +89,19 @@ func TestIndexPerson(t *testing.T) {
 	conn := testdb.NewDatabase(t, connString)
 	t.Setenv("SEARCH_SERVICE_DB_DATABASE", conn.Config().Database)
 
-	err := command.Run([]string{"--person"})
+	err := command.Run(args)
 	assert.Nil(err)
+	var messages []string
+	for _, entry := range hook.AllEntries() {
+		if strings.HasPrefix(entry.Message, "indexing ") && !strings.HasPrefix(entry.Message, "indexing done ") {
+			messages = append(messages, entry.Message)
+		}
+	}
+	var expected []string
+	for _, alias := range aliases {
+		expected = append(expected, "indexing "+alias+" "+mode)
+	}
+	assert.ElementsMatch(expected, messages)
 	assert.Equal("indexing done successful=0 failed=0", hook.LastEntry().Message)
 }
 

@@ -8,8 +8,10 @@ import (
 
 type DB = persondb.DB
 
+const filter = `p.type IN ('lpa_attorney', 'lpa_replacement_attorney', 'lpa_trust_corporation', 'lpa_correspondent', 'lpa_donor', 'lpa_notified_person', 'lpa_certificate_provider', 'actor_feepayer', 'actor_non_case_contact')`
+
 func NewDB(conn *pgx.Conn) *DB {
-	return persondb.New(conn, `p.type IN ('lpa_attorney', 'lpa_replacement_attorney', 'lpa_trust_corporation', 'lpa_correspondent', 'lpa_donor', 'lpa_notified_person', 'lpa_certificate_provider', 'actor_feepayer', 'actor_non_case_contact')`, fromRecord)
+	return persondb.New(conn, filter, fromRecord)
 }
 
 func fromRecord(r persondb.Record) index.Indexable {
