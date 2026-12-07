@@ -87,7 +87,7 @@ func (suite *EndToEndTestSuite) SetupSuite() {
 	_ = os.Setenv("ENVIRONMENT", "local")
 	_ = os.Setenv("AWS_ACCESS_KEY_ID", "test")
 	_ = os.Setenv("AWS_SECRET_ACCESS_KEY", "test")
-	_ = os.Setenv("AWS_SECRETS_MANAGER_ENDPOINT", "http://ministack:4566")
+	_ = os.Setenv("AWS_SECRETS_MANAGER_ENDPOINT", "http://localstack:4566")
 
 	logger, _ := test.NewNullLogger()
 	httpClient := &http.Client{Timeout: 2 * time.Second}

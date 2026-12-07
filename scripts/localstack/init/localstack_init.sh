@@ -1,7 +1,6 @@
 #! /usr/bin/env bash
 
-set -euo pipefail
-
+# Create ES domain
 awslocal opensearch create-domain --domain-name search-service
 
 # Set secrets in Secrets Manager
