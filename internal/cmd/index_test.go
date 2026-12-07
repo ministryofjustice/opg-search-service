@@ -12,6 +12,20 @@ import (
 )
 
 func TestIndexPerson(t *testing.T) {
+	testIndexPerson(t, "person")
+}
+
+func TestIndexPoasPerson(t *testing.T) {
+	testIndexPerson(t, "poas-person")
+}
+
+func TestIndexSupervisionPerson(t *testing.T) {
+	testIndexPerson(t, "supervision-person")
+}
+
+func testIndexPerson(t *testing.T, alias string) {
+	t.Helper()
+
 	if testing.Short() {
 		t.Skip("skipping indexing test")
 		return
@@ -32,8 +46,8 @@ func TestIndexPerson(t *testing.T) {
 	l, hook := test.NewNullLogger()
 	command := NewIndex(l, mockClient, nil, []IndexConfig{
 		{
-			Name:   "person_1",
-			Alias:  "person",
+			Name:   alias + "_1",
+			Alias:  alias,
 			Config: indexConfig,
 		},
 	})
@@ -49,8 +63,13 @@ func TestIndexPerson(t *testing.T) {
 	conn := testdb.NewDatabase(t, connString)
 	t.Setenv("SEARCH_SERVICE_DB_DATABASE", conn.Config().Database)
 
-	err := command.Run([]string{"--person"})
+	err := command.Run([]string{"--" + alias})
 	assert.Nil(err)
+	var messages []string
+	for _, entry := range hook.AllEntries() {
+		messages = append(messages, entry.Message)
+	}
+	assert.Contains(messages, "indexing "+alias+" by id from=0 to=100 batchSize=10000")
 	assert.Equal("indexing done successful=0 failed=0", hook.LastEntry().Message)
 }
 
