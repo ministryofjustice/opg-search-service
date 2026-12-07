@@ -79,8 +79,22 @@ This project uses the standard Golang styleguide, and can be autoformatting by r
 
 ## Changing the index definition
 
-The index config is defined in <person/person.go>. When the definition is
-changed:
+### Separate person indices
+
+The three person packages keep their own document models, index mappings and Sirius person-type filters. Their `db.go` 
+adapters use `internal/persondb` to query Sirius and assemble deduplicated database records, then explicitly convert those
+records into domain-specific documents.
+
+To backfill the new indices from Sirius, run `index -all -poas-person` for POAS person types, and
+`index -all -supervision-person` for Supervision types. These commands also backfill the legacy person and firm indices:
+`-all` selects all records and always includes those two production indices, even when other index flags are supplied.
+Without an index selection flag, the command also targets legacy person and firm, but retains the default ID range
+unless `-all` is supplied. POAS and Supervision indices are only selected by their explicit flags.
+The `-person` flag alone still targets only the legacy person index.
+
+### Index changes and aliases
+
+When an index definition is changed:
 - the service will create a new index
 - normal indexing operations will then act on _both_ indices
 - `index` command operation will act on the new index only
