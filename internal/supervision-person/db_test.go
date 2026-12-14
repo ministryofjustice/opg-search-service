@@ -47,7 +47,7 @@ func TestGetIDRange(t *testing.T) {
 		VALUES (1, '700656728331', 1010101, 'email@example.com', '2002-01-02', 'John', 'J', 'Johnson', '& co', 'actor_client', 'Orgz'),
 		(2, '700656728332', NULL, NULL, '1990-01-02', 'Jack', NULL, 'Jackson', NULL, 'actor_contact', NULL),
 		(3, '700656728333', NULL, NULL, '1990-01-02', 'J', NULL, 'J', NULL, 'actor_client', NULL),
-		(4, '700656728334', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'lpa_donor', NULL);
+		(4, '700656728334', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'lpa_donor', NULL); -- POAS person should not be returned
 	`)
 	if !assert.Nil(err) {
 		return
@@ -97,9 +97,9 @@ func TestQueryByID(t *testing.T) {
 		INSERT INTO addresses (id, person_id, address_lines, postcode)
 		VALUES (1, 1, JSON_BUILD_OBJECT('0', '1 Road', '2', 'Place'), 'S1 1AB');
 
-		INSERT INTO cases (id, uid, caserecnumber, onlinelpaid, batchid, casetype, casesubtype)
-		VALUES (1, '700656728311', '545534', 'A123', 'x', 'lpa', 'hw'),
-		(2, '700656728312', '545532', 'A124', 'y', 'lpa', 'pfa');
+		INSERT INTO cases (id, uid, caserecnumber, casetype, casesubtype)
+		VALUES (1, '700656728311', '545534', 'order', 'hw'),
+		(2, '700656728312', '545532', 'order', 'pfa');
 
 		INSERT INTO person_caseitem (person_id, caseitem_id) VALUES (1, 1), (1, 2);
 	`)
@@ -240,9 +240,9 @@ func TestQueryFromDate(t *testing.T) {
 		INSERT INTO addresses (id, person_id, address_lines, postcode)
 		VALUES (1, 1, JSON_BUILD_ARRAY('123 Fake St'), 'S1 1AB');
 
-		INSERT INTO cases (id, uid, caserecnumber, onlinelpaid, batchid, casetype, casesubtype)
-		VALUES (1, '7000', '545534', 'A123', 'x', 'lpa', 'hw'),
-		(2, '7002', '545532', 'A124', 'y', 'lpa', 'pfa');
+		INSERT INTO cases (id, uid, caserecnumber, casetype, casesubtype)
+		VALUES (1, '7000', '545534', 'order', 'hw'),
+		(2, '7002', '545532', 'order', 'pfa');
 
 		INSERT INTO person_caseitem (person_id, caseitem_id) VALUES (1, 1), (1, 2);
 	`)
