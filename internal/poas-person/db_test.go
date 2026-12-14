@@ -46,8 +46,8 @@ func TestGetIDRange(t *testing.T) {
 		INSERT INTO persons (id, uid, caserecnumber, email, dob, firstname, middlenames, surname, companyname, type, organisationname)
 		VALUES (1, '700656728331', 1010101, 'email@example.com', '2002-01-02', 'John', 'J', 'Johnson', '& co', 'lpa_donor', 'Orgz'),
 		(2, '700656728332', NULL, NULL, '1990-01-02', 'Jack', NULL, 'Jackson', NULL, 'lpa_donor', NULL),
-		(3, '700656728333', NULL, NULL, '1990-01-02', 'J', NULL, 'J', NULL, 'actor_feepayer', NULL),
-		(4, '700656728334', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'actor_client', NULL);
+		(3, '700656728333', NULL, NULL, '1990-01-02', 'J', NULL, 'J', NULL, 'lpa_notified_person', NULL),
+		(4, '700656728334', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'actor_client', NULL); -- Supervision person should not be returned
 	`)
 	if !assert.Nil(err) {
 		return

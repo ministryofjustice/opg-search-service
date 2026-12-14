@@ -9,12 +9,12 @@ import (
 )
 
 func TestParseIndexRequest(t *testing.T) {
-	request, err := ParseIndexRequest([]byte(`{"persons":[{"id":1,"deputyNumber":12,"deputyType":"professional","cases":[{"caseType":"order","onlineLpaId":"A123","batchId":"B123"}]}]}`))
+	request, err := ParseIndexRequest([]byte(`{"persons":[{"id":1,"deputyNumber":12,"deputyType":"professional","cases":[{"caseType":"order","caseSubtype":"pfa"}]}]}`))
 	require.NoError(t, err)
 	require.Empty(t, request.Validate())
 	items := request.Items()
 	require.Len(t, items, 1)
-	assert.Equal(t, Person{ID: i64(1), DeputyNumber: i64(12), DeputyType: "professional", Cases: []PersonCase{{Casetype: "order"}}}, items[0])
+	assert.Equal(t, Person{ID: i64(1), DeputyNumber: i64(12), DeputyType: "professional", Cases: []PersonCase{{Casetype: "order", Casesubtype: "pfa"}}}, items[0])
 }
 
 func TestIndexRequest_Validate(t *testing.T) {
