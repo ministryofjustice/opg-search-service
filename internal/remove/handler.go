@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 
-	"github.com/gorilla/mux"
 	"github.com/ministryofjustice/opg-search-service/internal/elasticsearch"
 	"github.com/ministryofjustice/opg-search-service/internal/response"
 	"github.com/sirupsen/logrus"
@@ -22,6 +22,12 @@ type Handler struct {
 	indices []string
 }
 
+var uidPattern = regexp.MustCompile(`^\d{4}-\d{4}-\d{4}$`)
+
+func IsValidUID(uid string) bool {
+	return uidPattern.MatchString(uid)
+}
+
 func NewHandler(logger *logrus.Logger, client DeleteClient, indices []string) *Handler {
 	return &Handler{
 		logger:  logger,
@@ -31,13 +37,17 @@ func NewHandler(logger *logrus.Logger, client DeleteClient, indices []string) *H
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	vars := mux.Vars(r)
-	uid := vars["uid"]
+	uid := r.PathValue("uid")
 
 	if uid == "" {
 		err := errors.New("uid is required and cannot be empty")
 		h.logger.Println(err)
 		response.WriteJSONErrors(w, err.Error(), []response.Error{}, http.StatusBadRequest)
+		return
+	}
+
+	if !IsValidUID(uid) {
+		http.NotFound(w, r)
 		return
 	}
 

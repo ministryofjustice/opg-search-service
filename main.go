@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -13,7 +14,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
-	"github.com/gorilla/mux"
 	"github.com/ministryofjustice/opg-search-service/internal/cache"
 	"github.com/ministryofjustice/opg-search-service/internal/cmd"
 	"github.com/ministryofjustice/opg-search-service/internal/digitallpa"
@@ -101,8 +101,12 @@ func main() {
 	firmIndices := createIndexAndAlias(esClient, firmIndexConfig, l)
 	digitalLpaIndices := createIndexAndAlias(esClient, digitallpaIndexConfig, l)
 
-	// Create new serveMux
-	sm := mux.NewRouter().PathPrefix(os.Getenv("PATH_PREFIX")).Subrouter()
+	// Create a new ServeMux
+	sm := http.NewServeMux()
+	pathPrefix := strings.TrimRight(os.Getenv("PATH_PREFIX"), "/")
+	pathPattern := func(method, path string) string {
+		return method + " " + pathPrefix + path
+	}
 
 	// swagger:operation GET /health-check health-check
 	// Check if the service is up and running
@@ -112,14 +116,17 @@ func main() {
 	//     description: Search service is up and running
 	//   '404':
 	//     description: Not found
-	sm.HandleFunc("/health-check", func(w http.ResponseWriter, r *http.Request) {
+	sm.HandleFunc(pathPattern(http.MethodGet, "/health-check"), func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	// Create a sub-router for protected handlers
-	postRouter := sm.Methods(http.MethodPost).Subrouter()
-	postRouter.Use(middleware.JwtVerify(secretsCache, l))
-	postRouter.Use(middleware.ContentType())
+	// Wrap protected handlers with the authentication and content-type middleware.
+	protectedHandler := func(handler http.Handler) http.Handler {
+		return middleware.JwtVerify(secretsCache, l)(middleware.ContentType()(handler))
+	}
+	registerProtected := func(method, path string, handler http.Handler) {
+		sm.Handle(pathPattern(method, path), protectedHandler(handler))
+	}
 
 	// Register protected handlers
 
@@ -354,8 +361,8 @@ func main() {
 	//     description: Not found
 	//   '500':
 	//     description: Unexpected error occurred
-	postRouter.Handle("/persons", index.NewHandler(l, esClient, personIndices, person.ParseIndexRequest))
-	postRouter.Handle("/persons/search", search.NewHandler(l, esClient, search.PrepareQueryForPerson))
+	registerProtected(http.MethodPost, "/persons", index.NewHandler(l, esClient, personIndices, person.ParseIndexRequest))
+	registerProtected(http.MethodPost, "/persons/search", search.NewHandler(l, esClient, search.PrepareQueryForPerson))
 
 	// swagger:operation POST /poas-persons post-poas-persons
 	// Index one or many POAS Persons
@@ -564,8 +571,8 @@ func main() {
 	//     description: Not found
 	//   '500':
 	//     description: Unexpected error occurred
-	postRouter.Handle("/poas-persons", index.NewHandler(l, esClient, poasPersonIndices, poasperson.ParseIndexRequest))
-	postRouter.Handle("/poas-persons/search", search.NewHandler(l, esClient, search.PrepareQueryForPOASPerson))
+	registerProtected(http.MethodPost, "/poas-persons", index.NewHandler(l, esClient, poasPersonIndices, poasperson.ParseIndexRequest))
+	registerProtected(http.MethodPost, "/poas-persons/search", search.NewHandler(l, esClient, search.PrepareQueryForPOASPerson))
 
 	// swagger:operation POST /supervision-persons post-supervision-persons
 	// Index one or many Supervision Persons
@@ -773,22 +780,18 @@ func main() {
 	//     description: Not found
 	//   '500':
 	//     description: Unexpected error occurred
-	postRouter.Handle("/supervision-persons", index.NewHandler(l, esClient, supervisionPersonIndices, supervisionperson.ParseIndexRequest))
-	postRouter.Handle("/supervision-persons/search", search.NewHandler(l, esClient, search.PrepareQueryForSupervisionPerson))
+	registerProtected(http.MethodPost, "/supervision-persons", index.NewHandler(l, esClient, supervisionPersonIndices, supervisionperson.ParseIndexRequest))
+	registerProtected(http.MethodPost, "/supervision-persons/search", search.NewHandler(l, esClient, search.PrepareQueryForSupervisionPerson))
 
-	postRouter.Handle("/deputies/search", search.NewHandler(l, esClient, search.PrepareQueryForDeputy))
+	registerProtected(http.MethodPost, "/deputies/search", search.NewHandler(l, esClient, search.PrepareQueryForDeputy))
 
-	postRouter.Handle("/digitalLpa", index.NewHandler(l, esClient, digitalLpaIndices, digitallpa.ParseIndexRequest))
-	postRouter.Handle("/digitalLpa/search", search.NewHandler(l, esClient, search.PrepareQueryForDigitalLpa))
+	registerProtected(http.MethodPost, "/digitalLpa", index.NewHandler(l, esClient, digitalLpaIndices, digitallpa.ParseIndexRequest))
+	registerProtected(http.MethodPost, "/digitalLpa/search", search.NewHandler(l, esClient, search.PrepareQueryForDigitalLpa))
 
-	postRouter.Handle("/firms", index.NewHandler(l, esClient, firmIndices, firm.ParseIndexRequest))
-	postRouter.Handle("/firms/search", search.NewHandler(l, esClient, search.PrepareQueryForFirm))
+	registerProtected(http.MethodPost, "/firms", index.NewHandler(l, esClient, firmIndices, firm.ParseIndexRequest))
+	registerProtected(http.MethodPost, "/firms/search", search.NewHandler(l, esClient, search.PrepareQueryForFirm))
 
-	postRouter.Handle("/searchAll", search.NewHandler(l, esClient, search.PrepareQueryForAll))
-
-	deleteRouter := sm.Methods(http.MethodDelete).Subrouter()
-	deleteRouter.Use(middleware.JwtVerify(secretsCache, l))
-	deleteRouter.Use(middleware.ContentType())
+	registerProtected(http.MethodPost, "/searchAll", search.NewHandler(l, esClient, search.PrepareQueryForAll))
 
 	// swagger:operation DELETE /persons/:uid delete-person
 	// Delete a person
@@ -818,7 +821,7 @@ func main() {
 	//           type: string
 	//   '500':
 	//     description: Unexpected error occurred
-	deleteRouter.Handle("/persons/{uid:\\d{4}-\\d{4}-\\d{4}}", remove.NewHandler(l, esClient, []string{person.AliasName}))
+	registerProtected(http.MethodDelete, "/persons/{uid}", remove.NewHandler(l, esClient, []string{person.AliasName}))
 
 	w := l.Writer()
 	defer w.Close() //nolint:errcheck // no need to check error when closing logger
