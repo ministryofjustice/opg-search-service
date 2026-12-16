@@ -318,11 +318,9 @@ func TestPersonTypeFilters(t *testing.T) {
 			"lpa_donor":                "Donor",
 			"lpa_notified_person":      "Notified Person",
 			"lpa_certificate_provider": "Certificate Provider",
-			"actor_feepayer":           "Fee Payer",
-			"actor_non_case_contact":   "Non Case Contact",
 		},
 		[]string{"actor_client", "actor_contact", "actor_deputy", "actor_fee_payer",
 			"actor_notified_relative", "actor_notified_attorney", "actor_notified_donor",
-			"epa_donor", "lpa_unknown", "unknown"},
+			"actor_non_case_contact", "epa_donor", "lpa_unknown", "unknown"},
 	)
 }

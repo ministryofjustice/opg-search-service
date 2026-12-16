@@ -8,7 +8,7 @@ import (
 
 type DB = persondb.DB
 
-const filter = `p.type IN ('lpa_attorney', 'lpa_replacement_attorney', 'lpa_trust_corporation', 'lpa_correspondent', 'lpa_donor', 'lpa_notified_person', 'lpa_certificate_provider', 'actor_feepayer', 'actor_non_case_contact')`
+const filter = `p.type IN ('lpa_attorney', 'lpa_replacement_attorney', 'lpa_trust_corporation', 'lpa_correspondent', 'lpa_donor', 'lpa_notified_person', 'lpa_certificate_provider')`
 
 func NewDB(conn *pgx.Conn) *DB {
 	return persondb.New(conn, filter, fromRecord)
@@ -67,10 +67,6 @@ func resolvePersonType(t string) string {
 		return "Notified Person"
 	case "lpa_certificate_provider":
 		return "Certificate Provider"
-	case "actor_feepayer":
-		return "Fee Payer"
-	case "actor_non_case_contact":
-		return "Non Case Contact"
 	}
 	return t
 }

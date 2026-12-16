@@ -170,7 +170,7 @@ func TestScanEmpty(t *testing.T) {
 }
 
 func TestQueryScope(t *testing.T) {
-	for _, filter := range []string{"", `p.type IN ('actor_client', 'actor_contact', 'actor_deputy')`, `p.type IN ('lpa_donor', 'actor_feepayer', 'actor_non_case_contact')`} {
+	for _, filter := range []string{"", `p.type IN ('actor_client', 'actor_contact', 'actor_deputy')`, `p.type IN ('lpa_donor', 'lpa_attorney', 'lpa_certificate_provider')`} {
 		db := New(nil, filter, asIndexable)
 		query := db.makeQuery(`p.id >= $1 AND p.id <= $2`)
 		if filter == "" {
