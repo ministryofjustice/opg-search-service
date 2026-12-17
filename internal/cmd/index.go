@@ -15,6 +15,8 @@ import (
 	"github.com/ministryofjustice/opg-search-service/internal/firm"
 	"github.com/ministryofjustice/opg-search-service/internal/index"
 	"github.com/ministryofjustice/opg-search-service/internal/person"
+	poasperson "github.com/ministryofjustice/opg-search-service/internal/poas-person"
+	supervisionperson "github.com/ministryofjustice/opg-search-service/internal/supervision-person"
 	"github.com/sirupsen/logrus"
 )
 
@@ -76,9 +78,11 @@ func (c *IndexCommand) Info() (name, description string) {
 func (c *IndexCommand) Run(args []string) error {
 	flagset := flag.NewFlagSet("index", flag.ExitOnError)
 
-	all := flagset.Bool("all", false, "index all records for chosen indices")
+	allRecords := flagset.Bool("all", false, "index all records, including the firm and legacy person indices")
 	firmOnly := flagset.Bool("firm", false, "index records to the firm index")
 	personOnly := flagset.Bool("person", false, "index records to the person index")
+	poasPersonOnly := flagset.Bool(poasperson.AliasName, false, "index records to the POAS person index")
+	supervisionPersonOnly := flagset.Bool(supervisionperson.AliasName, false, "index records to the Supervision person index")
 	from := flagset.Int("from", 0, "index an id range starting from (use with -to)")
 	to := flagset.Int("to", 100, "index an id range ending at (use with -from)")
 	batchSize := flagset.Int("batch-size", 10000, "batch size to read from db")
@@ -106,20 +110,23 @@ func (c *IndexCommand) Run(args []string) error {
 	}
 
 	indexers := map[string]*index.Indexer{}
-	noneSet := !*firmOnly && !*personOnly
-
-	if *firmOnly || noneSet {
-		for _, indexName := range c.currentIndexNames {
-			if strings.HasPrefix(indexName, "firm_") {
-				indexers["firm"] = index.New(c.esClient, c.logger, firm.NewDB(conn), indexName)
-				break
-			}
+	all := *allRecords || (!*firmOnly && !*personOnly && !*poasPersonOnly && !*supervisionPersonOnly)
+	for _, target := range []struct {
+		alias    string
+		selected bool
+		db       index.DB
+	}{
+		{firm.AliasName, *firmOnly || all, firm.NewDB(conn)},
+		{person.AliasName, *personOnly || all, person.NewDB(conn)},
+		{poasperson.AliasName, *poasPersonOnly, poasperson.NewDB(conn)},
+		{supervisionperson.AliasName, *supervisionPersonOnly, supervisionperson.NewDB(conn)},
+	} {
+		if !target.selected {
+			continue
 		}
-	}
-	if *personOnly || noneSet {
 		for _, indexName := range c.currentIndexNames {
-			if strings.HasPrefix(indexName, "person_") {
-				indexers["person"] = index.New(c.esClient, c.logger, person.NewDB(conn), indexName)
+			if strings.HasPrefix(indexName, target.alias+"_") {
+				indexers[target.alias] = index.New(c.esClient, c.logger, target.db, indexName)
 				break
 			}
 		}
@@ -137,7 +144,7 @@ func (c *IndexCommand) Run(args []string) error {
 		if !fromTime.IsZero() {
 			c.logger.Printf("indexing %s by date from=%v batchSize=%d", indexerName, fromTime, *batchSize)
 			result, err = indexer.FromDate(ctx, fromTime, *batchSize)
-		} else if *all {
+		} else if *allRecords {
 			c.logger.Printf("indexing %s all records batchSize=%d", indexerName, *batchSize)
 			result, err = indexer.All(ctx, *batchSize)
 		} else {
