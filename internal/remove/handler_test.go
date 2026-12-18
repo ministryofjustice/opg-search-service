@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gorilla/mux"
 	"github.com/ministryofjustice/opg-search-service/internal/elasticsearch"
 	"github.com/ministryofjustice/opg-search-service/internal/middleware"
 	"github.com/sirupsen/logrus"
@@ -42,7 +41,9 @@ func (suite *DeleteHandlerTestSuite) ServeRequest(method string, url string, var
 
 	ctx := context.WithValue(req.Context(), middleware.HashedEmail{}, "testHash")
 	req = req.WithContext(ctx)
-	req = mux.SetURLVars(req, vars)
+	for key, value := range vars {
+		req.SetPathValue(key, value)
+	}
 
 	suite.handler.ServeHTTP(suite.recorder, req)
 	suite.respBody = nil
@@ -70,6 +71,12 @@ func (suite *DeleteHandlerTestSuite) Test_MissingUid() {
 
 	suite.Equal(http.StatusBadRequest, suite.RespCode())
 	suite.Equal(`{"message":"uid is required and cannot be empty","errors":[]}`+"\n", suite.RespBody())
+}
+
+func (suite *DeleteHandlerTestSuite) Test_InvalidUid() {
+	suite.ServeRequest(http.MethodDelete, "/persons/not-a-uid", map[string]string{"uid": "not-a-uid"})
+
+	suite.Equal(http.StatusNotFound, suite.RespCode())
 }
 
 func (suite *DeleteHandlerTestSuite) Test_ESReturnsUnexpectedError() {
