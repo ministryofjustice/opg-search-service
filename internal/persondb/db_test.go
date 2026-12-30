@@ -217,6 +217,7 @@ func TestNormalizeUID(t *testing.T) {
 		{"700000000001", "7000-0000-0001", 700000000001},
 		{"7001", "7001", 7001},
 		{"000000000001", "0000-0000-0001", 1},
+		{"M-1234-1234-5678", "M-1234-1234-5678", 0},
 	} {
 		formatted, normalized, err := normalizeUID(tt.input)
 		require.NoError(t, err)
