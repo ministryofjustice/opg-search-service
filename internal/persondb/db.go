@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -170,6 +171,10 @@ func seen(ids map[int64]struct{}, id int64) bool {
 }
 
 func normalizeUID(uid string) (string, int64, error) {
+	if strings.HasPrefix(uid, "M-") {
+		return uid, 0, nil
+	}
+
 	normalized, err := strconv.ParseInt(uid, 10, 64)
 	if err != nil {
 		return "", 0, fmt.Errorf("invalid UID %q: %w", uid, err)
